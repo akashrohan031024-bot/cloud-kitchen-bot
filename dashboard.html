@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sahana's Kitchen — Owner Profit &amp; Loss Command Dashboard</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Chart.js via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            obsidian: '#090D0C',
+            surface: '#101715',
+            surfaceCard: '#151F1C',
+            surfaceElev: '#1C2925',
+            emeraldBrand: '#10B981',
+            emeraldDark: '#059669',
+            goldBrand: '#F59E0B',
+            goldLight: '#FBBF24',
+            crimsonLoss: '#F43F5E',
+          },
+          boxShadow: {
+            glowEmerald: '0 0 25px -5px rgba(16, 185, 129, 0.32)',
+            glowGold: '0 0 25px -5px rgba(245, 158, 11, 0.30)',
+            card: '0 10px 30px -10px rgba(0, 0, 0, 0.65)',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Custom scrollbar & smooth animations */
+    body {
+      background-color: #090D0C;
+      color: #F3F4F6;
+      overflow-x: hidden;
+      background-image:
+        radial-gradient(circle at 12% 8%, rgba(16, 185, 129, 0.12), transparent 36%),
+        radial-gradient(circle at 88% 12%, rgba(245, 158, 11, 0.11), transparent 34%),
+        radial-gradient(circle at 50% 95%, rgba(16, 185, 129, 0.07), transparent 45%);
+    }
+
+    .glass-panel {
+      background: linear-gradient(145deg, rgba(21, 31, 28, 0.92), rgba(14, 21, 19, 0.95));
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    @keyframes pulsePayment {
+      0% {
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65);
+        transform: scale(1);
+      }
+      50% {
+        box-shadow: 0 0 0 14px rgba(16, 185, 129, 0);
+        transform: scale(1.012);
+      }
+      100% {
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+        transform: scale(1);
+      }
+    }
+
+    .payment-pulse {
+      animation: pulsePayment 1.25s ease-out 2;
+      border-color: rgba(16, 185, 129, 0.75) !important;
+    }
+
+    @keyframes slideInToast {
+      0% {
+        opacity: 0;
+        transform: translate3d(0, -18px, 0) scale(0.97);
+      }
+      100% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+      }
+    }
+
+    .toast-enter {
+      animation: slideInToast 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Custom range slider styling */
+    input[type="range"].naati-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      outline: none;
+    }
+
+    input[type="range"].naati-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #10B981;
+      border: 2px solid #ECFDF5;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.7);
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"].naati-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    input[type="range"].naati-slider.gold-thumb::-webkit-slider-thumb {
+      background: #F59E0B;
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.7);
+    }
+
+    /* Subtle table row hover */
+    tbody tr {
+      transition: background-color 0.18s ease;
+    }
+  </style>
+</head>
+<body class="min-h-screen font-sans antialiased text-gray-100">
+
+  <!-- LIVE PAYMENT TOAST BANNER CONTAINER -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2.5 w-[calc(100%-2rem)] max-w-md pointer-events-none"></div>
+
+  <!-- TOP NAVIGATION & COMMAND HEADER -->
+  <header class="sticky top-0 z-30 border-b border-white/10 bg-obsidian/85 backdrop-blur-xl">
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <!-- Brand Identity -->
+      <div class="flex items-center gap-3.5">
+        <div class="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500/25 to-amber-500/20 border border-emerald-400/30 shadow-glowEmerald text-2xl select-none">
+          🍲
+          <span class="absolute -bottom-1 -right-1 flex h-3.5 w-3.5">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500 border-2 border-obsidian"></span>
+          </span>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+              Sahana’s Kitchen <span class="text-amber-400">P&amp;L Command</span>
+            </h1>
+            <span class="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+              <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+              Sheets Webhook Live
+            </span>
+          </div>
+          <p class="text-xs text-gray-400">
+            Jnana Jyothi Nagar, Bengaluru • Naati Cloud Kitchen &amp; Catering Economics
+          </p>
+        </div>
+      </div>
+
+      <!-- Sound Controls & Quick Actions -->
+      <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
+        <!-- Sound Toggle Pill -->
+        <label class="inline-flex items-center gap-2.5 rounded-xl bg-surfaceElev border border-white/10 px-3 py-2 cursor-pointer select-none hover:border-emerald-400/40 transition">
+          <span id="soundIcon" class="text-base">🔔</span>
+          <span class="text-xs font-semibold text-gray-200">Payment Chime</span>
+          <input id="soundToggle" type="checkbox" checked class="sr-only peer" />
+          <div class="relative w-9 h-5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+        </label>
+
+        <!-- Test Payment Alert Button -->
+        <button
+          id="testAlertBtn"
+          type="button"
+          class="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 active:scale-[0.98] px-3.5 py-2 text-xs sm:text-sm font-bold text-obsidian shadow-glowEmerald transition cursor-pointer"
+        >
+          <span>🔊</span>
+          <span>Test Payment Alert</span>
+        </button>
+
+        <!-- Simulate Incoming Customer Payment Button -->
+        <button
+          id="simulateOrderBtn"
+          type="button"
+          class="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 active:scale-[0.98] px-3.5 py-2 text-xs sm:text-sm font-bold text-obsidian shadow-glowGold transition cursor-pointer"
+        >
+          <span>⚡</span>
+          <span>Simulate Live Paid Order</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT WRAPPER -->
+  <main class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- VIEW TABS & QUICK SUMMARY BAR -->
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div class="inline-flex flex-wrap items-center gap-1.5 rounded-2xl bg-surface p-1.5 border border-white/10 w-fit">
+        <button
+          type="button"
+          data-tab="overview"
+          class="tab-btn rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold bg-emerald-500 text-obsidian shadow transition cursor-pointer"
+        >
+          📊 Overview &amp; P&amp;L
+        </button>
+        <button
+          type="button"
+          data-tab="orders"
+          class="tab-btn rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold text-gray-300 hover:text-white hover:bg-white/5 transition cursor-pointer"
+        >
+          🧾 Orders Ledger (<span id="orderCountBadge">0</span>)
+        </button>
+        <button
+          type="button"
+          data-tab="expenses"
+          class="tab-btn rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold text-gray-300 hover:text-white hover:bg-white/5 transition cursor-pointer"
+        >
+          💸 Kitchen Expenses
+        </button>
+      </div>
+
+      <!-- Last Payment Banner Strip -->
+      <div id="lastPaymentStrip" class="flex items-center justify-between sm:justify-start gap-3 rounded-2xl glass-panel px-4 py-2.5 text-xs">
+        <div class="flex items-center gap-2">
+          <span class="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="text-gray-400">Latest Collected Payment:</span>
+        </div>
+        <span id="lastPaymentText" class="font-mono font-semibold text-emerald-300">
+          ₹4,200 via UPI • Sohan Dore
+        </span>
+      </div>
+    </div>
+
+    <!-- TOP KPI CARDS GRID -->
+    <section id="kpiSection" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <!-- Gross Revenue -->
+      <div class="glass-panel rounded-2xl p-5 shadow-card border-l-4 border-l-emerald-400">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">Gross Revenue</span>
+          <span class="rounded-lg bg-emerald-500/15 p-2 text-base">💰</span>
+        </div>
+        <div id="kpiGrossRevenue" class="mt-2.5 font-mono text-2xl sm:text-3xl font-extrabold text-white">₹0</div>
+        <div class="mt-2 flex items-center justify-between text-xs text-gray-400">
+          <span>Collected UPI + COD</span>
+          <span id="kpiPaidRatio" class="font-semibold text-emerald-400">100% Paid</span>
+        </div>
+      </div>
+
+      <!-- Ingredient & Prep Cost (COGS + Direct Expenses) -->
+      <div class="glass-panel rounded-2xl p-5 shadow-card border-l-4 border-l-amber-400">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">Meat, Masala &amp; Prep Cost</span>
+          <span class="rounded-lg bg-amber-500/15 p-2 text-base">🥩</span>
+        </div>
+        <div id="kpiCogs" class="mt-2.5 font-mono text-2xl sm:text-3xl font-extrabold text-amber-300">₹0</div>
+        <div class="mt-2 flex items-center justify-between text-xs text-gray-400">
+          <span>Naati Ingredients + Packaging</span>
+          <span id="kpiCogsPct" class="font-mono text-amber-400">52.0%</span>
+        </div>
+      </div>
+
+      <!-- Delivery & Ops Expenses -->
+      <div class="glass-panel rounded-2xl p-5 shadow-card border-l-4 border-l-sky-400">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">Delivery &amp; Ops Expense</span>
+          <span class="rounded-lg bg-sky-500/15 p-2 text-base">🛵</span>
+        </div>
+        <div id="kpiOpsExpense" class="mt-2.5 font-mono text-2xl sm:text-3xl font-extrabold text-sky-300">₹0</div>
+        <div class="mt-2 flex items-center justify-between text-xs text-gray-400">
+          <span>17km Radius + Direct Logs</span>
+          <span id="kpiOpsPct" class="font-mono text-sky-400">10.0%</span>
+        </div>
+      </div>
+
+      <!-- Net Profit / Loss -->
+      <div id="netProfitCard" class="glass-panel rounded-2xl p-5 shadow-card border-l-4 border-l-emerald-500">
+        <div class="flex items-center justify-between">
+          <span id="netProfitLabel" class="text-xs font-semibold uppercase tracking-wider text-gray-400">Net Profit</span>
+          <span id="netProfitBadge" class="rounded-full bg-emerald-500/20 border border-emerald-400/30 px-2.5 py-0.5 font-mono text-xs font-bold text-emerald-300">
+            +38.0% Margin
+          </span>
+        </div>
+        <div id="kpiNetProfit" class="mt-2.5 font-mono text-2xl sm:text-3xl font-extrabold text-emerald-400">₹0</div>
+        <div class="mt-2 flex items-center justify-between text-xs text-gray-400">
+          <span>After All Kitchen Costs</span>
+          <span id="kpiBreakEvenStatus" class="font-semibold text-emerald-300">Healthy Surplus</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 1: OVERVIEW & PROFIT/LOSS ANALYTICS -->
+    <section id="tab-overview" class="tab-content space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Left 2 Columns: P&L Trend Chart -->
+        <div class="lg:col-span-2 glass-panel rounded-2xl p-5 sm:p-6 shadow-card flex flex-col justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-white">Revenue vs. Cost vs. Net Profit</h2>
+              <p class="text-xs text-gray-400">Daily kitchen performance across recent order batches</p>
+            </div>
+            <div class="flex items-center gap-3 text-xs font-medium">
+              <span class="flex items-center gap-1.5 text-emerald-300">
+                <span class="h-2.5 w-2.5 rounded-full bg-emerald-400"></span> Revenue
+              </span>
+              <span class="flex items-center gap-1.5 text-amber-300">
+                <span class="h-2.5 w-2.5 rounded-full bg-amber-400"></span> Total Cost
+              </span>
+              <span class="flex items-center gap-1.5 text-sky-300">
+                <span class="h-2.5 w-2.5 rounded-full bg-sky-400"></span> Net Profit
+              </span>
+            </div>
+          </div>
+          <div class="relative h-64 sm:h-72 w-full">
+            <canvas id="pnlTrendChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Right Column: Interactive Cost Ratio Simulator & P&L Statement -->
+        <div class="glass-panel rounded-2xl p-5 sm:p-6 shadow-card space-y-5">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-white">Live Cost &amp; Margin Simulator</h2>
+            <p class="text-xs text-gray-400 mt-0.5">Adjust ingredient &amp; delivery ratios to test profit impact</p>
+          </div>
+
+          <!-- COGS Slider -->
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-xs font-semibold">
+              <span class="text-gray-300">Mutton, Chicken &amp; Masala Ratio</span>
+              <span id="cogsSliderVal" class="font-mono text-amber-400">52%</span>
+            </div>
+            <input id="cogsSlider" type="range" min="25" max="80" value="52" class="naati-slider gold-thumb w-full" />
+          </div>
+
+          <!-- Delivery / Ops Slider -->
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-xs font-semibold">
+              <span class="text-gray-300">Delivery Rider, Gas &amp; Packaging</span>
+              <span id="opsSliderVal" class="font-mono text-sky-400">10%</span>
+            </div>
+            <input id="opsSlider" type="range" min="2" max="35" value="10" class="naati-slider w-full" />
+          </div>
+
+          <!-- Mini P&L Summary Box -->
+          <div class="rounded-xl bg-obsidian/70 border border-white/10 p-4 space-y-2.5 text-xs">
+            <div class="flex justify-between text-gray-300">
+              <span>Gross Sales (Confirmed)</span>
+              <span id="stmtGross" class="font-mono font-semibold text-white">₹0</span>
+            </div>
+            <div class="flex justify-between text-amber-300/90">
+              <span>(-) Ingredient &amp; Prep Cost</span>
+              <span id="stmtCogs" class="font-mono">-₹0</span>
+            </div>
+            <div class="flex justify-between text-sky-300/90">
+              <span>(-) Delivery &amp; Direct Expenses</span>
+              <span id="stmtOps" class="font-mono">-₹0</span>
+            </div>
+            <div class="border-t border-white/10 pt-2.5 flex justify-between items-center text-sm font-bold">
+              <span id="stmtNetLabel" class="text-emerald-300">Net Take-Home Profit</span>
+              <span id="stmtNet" class="font-mono text-base text-emerald-400">₹0</span>
+            </div>
+          </div>
+
+          <button
+            id="resetRatiosBtn"
+            type="button"
+            class="w-full rounded-xl border border-white/10 bg-surfaceElev hover:bg-white/10 py-2 text-xs font-semibold text-gray-300 transition cursor-pointer"
+          >
+            Reset Standard Ratios (52% / 10%)
+          </button>
+        </div>
+      </div>
+
+      <!-- Second Row: Dish Revenue Chart + Quick Add Order Form -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Dish-wise Revenue Breakdown -->
+        <div class="glass-panel rounded-2xl p-5 sm:p-6 shadow-card">
+          <h2 class="text-base sm:text-lg font-bold text-white">Top Revenue Dishes</h2>
+          <p class="text-xs text-gray-400 mb-4">Share of sales across signature Naati items</p>
+          <div class="relative h-60 w-full">
+            <canvas id="dishChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Quick New Order Entry (Triggers Chime & Updates P&L) -->
+        <div class="lg:col-span-2 glass-panel rounded-2xl p-5 sm:p-6 shadow-card">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-white">Log Walk-In / WhatsApp Order</h2>
+              <p class="text-xs text-gray-400">Selecting "Paid via UPI" triggers the payment notification chime immediately</p>
+            </div>
+            <span class="hidden sm:inline-block rounded-lg bg-amber-500/15 border border-amber-500/30 px-2.5 py-1 text-[11px] font-semibold text-amber-300">
+              Instant P&amp;L Sync
+            </span>
+          </div>
+
+          <form id="quickOrderForm" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            <div>
+              <label class="block text-xs font-medium text-gray-300 mb-1">Customer Name</label>
+              <input
+                id="orderCustomerName"
+                type="text"
+                required
+                placeholder="e.g., Karthik Gowda"
+                class="w-full rounded-xl bg-obsidian/80 border border-white/15 px-3 py-2 text-sm text-white placeholder-gray-500 focus:border-emerald-400 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-gray-300 mb-1">Phone (+91)</label>
+              <input
+                id="orderCustomerPhone"
+                type="text"
+                required
+                value="+91 98451 22310"
+                class="w-full rounded-xl bg-obsidian/80 border border-white/15 px-3 py-2 text-sm font-mono text-white focus:border-emerald-400 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-gray-300 mb-1">Dish &amp; Portion</label>
+              <select
+                id="orderDishSelect"
+                class="w-full rounded-xl bg-obsidian/80 border border-white/15 px-3 py-2 text-sm text-white focus:border-emerald-400 focus:outline-none"
+              >
+                <option value="Mutton Biryani (1 KG)|2000|Mutton Biryani">Mutton Biryani (1 KG) — ₹2,000</option>
+                <option value="Mutton Kheema Saaru (1 KG)|2200|Mutton Kheema Saaru">Mutton Kheema Saaru (1 KG) — ₹2,200</option>
+                <option value="Chicken Ghee Roast (1 KG)|1000|Chicken Ghee Roast">Chicken Ghee Roast (1 KG) — ₹1,000</option>
+                <option value="Chicken Kebab Boneless (2 KG)|2200|Chicken Kebab">Chicken Kebab Boneless (2 KG) — ₹2,200</option>
+                <option value="Chicken Biryani (1 KG) + Ghee Rice (500g)|1050|Chicken Biryani">Chicken Biryani (1 KG) + Ghee Rice — ₹1,050</option>
+                <option value="Payasa (2 Liters) + Gulab Jamun (50 pcs)|1592|Desserts & Payasa">Payasa (2L) + Gulab Jamun (50 pcs) — ₹1,592</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-gray-300 mb-1">Delivery Area (Bengaluru)</label>
+              <select
+                id="orderAreaSelect"
+                class="w-full rounded-xl bg-obsidian/80 border border-white/15 px-3 py-2 text-sm text-white focus:border-emerald-400 focus:outline-none"
+              >
+                <option value="Nagarbavi, Bengaluru">Nagarbavi</option>
+                <option value="Jayanagar 4th Block, Bengaluru">Jayanagar</option>
+                <option value="JP Nagar 2nd Phase, Bengaluru">JP Nagar</option>
+                <option value="Kengeri Bus Terminal, Bengaluru">Kengeri</option>
+                <option value="Vijayanagar, Bengaluru">Vijayanagar</option>
+                <option value="RR Nagar, Bengaluru">RR Nagar</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-gray-300 mb-1">Payment Status</label>
+              <select
+                id="orderPaymentStatus"
+                class="w-full rounded-xl bg-obsidian/80 border border-white/15 px-3 py-2 text-sm text-white focus:border-emerald-400 focus:outline-none"
+              >
+                <option value="Paid via UPI">Paid via UPI (Plays Chime 🔔)</option>
+                <option value="Cash on Delivery">Cash on Delivery (COD)</option>
+              </select>
+            </div>
+
+            <div class="flex items-end">
+              <button
+                type="submit"
+                class="w-full rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 px-4 py-2.5 text-sm font-bold text-obsidian shadow-glowEmerald transition cursor-pointer"
+              >
+                + Add Order to Ledger
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: FULL ORDERS LEDGER -->
+    <section id="tab-orders" class="tab-content hidden space-y-4">
+      <div class="glass-panel rounded-2xl p-5 sm:p-6 shadow-card space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-lg font-bold text-white">Customer Orders &amp; Profit Ledger</h2>
+            <p class="text-xs text-gray-400">Click "Mark Paid (UPI)" on any COD order to play the payment sound and lock confirmed revenue</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <input
+              id="orderSearchInput"
+              type="text"
+              placeholder="Search customer, area, dish..."
+              class="rounded-xl bg-obsidian/80 border border-white/15 px-3.5 py-2 text-xs sm:text-sm text-white placeholder-gray-500 focus:border-emerald-400 focus:outline-none"
+            />
+            <select
+              id="paymentFilterSelect"
+              class="rounded-xl bg-obsidian/80 border border-white/15 px-3 py-2 text-xs sm:text-sm text-white focus:border-emerald-400 focus:outline-none"
+            >
+              <option value="ALL">All Payment Modes</option>
+              <option value="Paid via UPI">Paid via UPI</option>
+              <option value="Cash on Delivery">Cash on Delivery</option>
+            </select>
+            <button
+              id="exportCsvBtn"
+              type="button"
+              class="rounded-xl bg-surfaceElev hover:bg-white/15 border border-white/15 px-3.5 py-2 text-xs sm:text-sm font-semibold text-emerald-300 transition cursor-pointer"
+            >
+              ⬇ Export CSV
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-white/10">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-surfaceElev/90 text-gray-300 border-b border-white/10">
+                <th class="py-3 px-3.5 font-semibold">Order ID &amp; Time</th>
+                <th class="py-3 px-3.5 font-semibold">Customer</th>
+                <th class="py-3 px-3.5 font-semibold">Items</th>
+                <th class="py-3 px-3.5 font-semibold">Delivery Area</th>
+                <th class="py-3 px-3.5 font-semibold">Payment</th>
+                <th class="py-3 px-3.5 font-semibold text-right">Amount</th>
+                <th class="py-3 px-3.5 font-semibold text-right">Est. Cost</th>
+                <th class="py-3 px-3.5 font-semibold text-right">Net Profit</th>
+                <th class="py-3 px-3.5 font-semibold text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody id="ordersTableBody" class="divide-y divide-white/5"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: KITCHEN EXPENSE TRACKER (DIRECT LOSS / OVERHEAD LOG) -->
+    <section id="tab-expenses" class="tab-content hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Add Expense Form -->
+        <div class="glass-panel rounded-2xl p-5 sm:p-6 shadow-card">
+          <h2 class="text-lg font-bold text-white mb-1">Record Direct Expense</h2>
+          <p class="text-xs text-gray-400 mb-4">Log mandi meat purchase, LPG cylinders, packaging, or wastage/loss</p>
+
+          <form id="expenseForm" class="space-y-3.5">
+            <div>
+              <label class="block text-xs font-medium text-gray-300 mb-1">Expense Category</label>
+              <select
+                id="expenseCategory"
+                class="w-full rounded-xl bg-obsidian/80 border border-white/15 px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
+              >
+                <option value="Fresh Mutton & Chicken (Mandi)">Fresh Mutton &amp; Chicken (Mandi)</option>
+                <option value="Spices, Ghee & Rice Stock">Spices, Ghee &amp; Rice Stock</option>
+                <option value="Packaging & Containers">Packaging &amp; Containers</option>
+                <option value="Delivery Rider & Fuel">Delivery Rider &amp; Fuel</option>
+                <option value="Spoilage / Cancelled Order Loss">Spoilage / Cancelled Order Loss</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-gray-300 mb-1">Notes / Vendor</label>
+              <input
+                id="expenseNote"
+                type="text"
+                required
+                placeholder="e.g., 15kg Naati Mutton + 20kg Seeraga Samba"
+                class="w-full rounded-xl bg-obsidian/80 border border-white/15 px-3 py-2 text-sm text-white placeholder-gray-500 focus:border-amber-400 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-gray-300 mb-1">Amount (₹)</label>
+              <input
+                id="expenseAmount"
+                type="number"
+                min="1"
+                required
+                placeholder="e.g., 3500"
+                class="w-full rounded-xl bg-obsidian/80 border border-white/15 px-3 py-2 text-sm font-mono text-white placeholder-gray-500 focus:border-amber-400 focus:outline-none"
+              />
+            </div>
+
+            <button
+              type="submit"
+              class="w-full rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 px-4 py-2.5 text-sm font-bold text-obsidian shadow-glowGold transition cursor-pointer"
+            >
+              + Add Expense Entry
+            </button>
+          </form>
+        </div>
+
+        <!-- Expense List -->
+        <div class="lg:col-span-2 glass-panel rounded-2xl p-5 sm:p-6 shadow-card">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-lg font-bold text-white">Direct Kitchen Outflows &amp; Loss Log</h2>
+              <p class="text-xs text-gray-400">Added directly to kitchen costs to calculate true net profit</p>
+            </div>
+            <span id="totalDirectExpensesBadge" class="rounded-xl bg-rose-500/15 border border-rose-500/30 px-3 py-1 font-mono text-xs font-bold text-rose-300">
+              Total Outflow: ₹0
+            </span>
+          </div>
+
+          <div class="overflow-x-auto rounded-xl border border-white/10">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr class="bg-surfaceElev/90 text-gray-300 border-b border-white/10">
+                  <th class="py-3 px-3.5 font-semibold">Date &amp; Time</th>
+                  <th class="py-3 px-3.5 font-semibold">Category</th>
+                  <th class="py-3 px-3.5 font-semibold">Description</th>
+                  <th class="py-3 px-3.5 font-semibold text-right">Amount</th>
+                  <th class="py-3 px-3.5 font-semibold text-center">Remove</th>
+                </tr>
+              </thead>
+              <tbody id="expensesTableBody" class="divide-y divide-white/5"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. WEB AUDIO API PAYMENT NOTIFICATION CHIME SYNTHESIZER
+    // =========================================================================
+    class PaymentChimeEngine {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+      }
+
+      ensureContext() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return this.ctx;
+      }
+
+      // Plays a crisp, pleasant dual-tone payment chime + cash-register sparkle
+      playPaymentChime() {
+        if (!this.enabled) return;
+        try {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+
+          const now = ctx.currentTime;
+
+          // Note 1: Warm E5 bell
+          this.scheduleTone(ctx, 659.25, now, 0.22, 'triangle', 0.24);
+          // Note 2: Bright G#5 harmonic
+          this.scheduleTone(830.61, now + 0.11, 0.26, 'sine', 0.22);
+          // Note 3: Crisp B5 cash confirmation tone
+          this.scheduleTone(987.77, now + 0.22, 0.45, 'sine', 0.25);
+          // Note 4: High E6 shimmer
+          this.scheduleTone(1318.51, now + 0.32, 0.55, 'triangle', 0.14);
+        } catch (err) {
+          console.warn('Web Audio playback notice:', err);
+        }
+      }
+
+      scheduleTone(ctx, freq, startTime, duration, type, peakGain) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, startTime);
+
+        gain.gain.setValueAtTime(0.0001, startTime);
+        gain.gain.exponentialRampToValueAtTime(peakGain, startTime + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        osc.start(startTime);
+        osc.stop(startTime + duration + 0.03);
+      }
+    }
+
+    const chimeEngine = new PaymentChimeEngine();
+
+    // =========================================================================
+    // 2. INITIAL STATE & SAMPLE KITCHEN DATA
+    // =========================================================================
+    const state = {
+      cogsRatio: 0.52, // 52% default ingredient & prep cost
+      opsRatio: 0.10,  // 10% default delivery & ops overhead
+      activeTab: 'overview',
+      lastHighlightId: null,
+      orders: [
+        {
+          id: 'ORD-1041',
+          timestamp: '03/12/2026, 2:15 PM',
+          name: 'Sohan Dore',
+          phone: '+91 98805 61818',
+          items: '1 KG Mutton Chops, 2 KG Chicken Kebab (boneless)',
+          dishGroup: 'Mutton Biryani',
+          area: 'Kalasipalya, Bengaluru',
+          payment: 'Paid via UPI',
+          amount: 4200
+        },
+        {
+          id: 'ORD-1042',
+          timestamp: '03/12/2026, 3:02 PM',
+          name: 'Deepali R',
+          phone: '+91 97412 88910',
+          items: '1 KG Mutton Biryani, 2 KG Chicken Kebab (boneless)',
+          dishGroup: 'Mutton Biryani',
+          area: 'JP Nagar, Bengaluru',
+          payment: 'Cash on Delivery',
+          amount: 4200
+        },
+        {
+          id: 'ORD-1043',
+          timestamp: '03/12/2026, 3:48 PM',
+          name: 'Harish Gowda',
+          phone: '+91 99001 44512',
+          items: '1 KG Chicken Ghee Roast, 1 KG Ghee Rice',
+          dishGroup: 'Chicken Ghee Roast',
+          area: 'Nagarbavi, Bengaluru',
+          payment: 'Paid via UPI',
+          amount: 1500
+        },
+        {
+          id: 'ORD-1044',
+          timestamp: '03/12/2026, 4:20 PM',
+          name: 'Ananya Shetty',
+          phone: '+91 96110 73219',
+          items: '1 KG Mutton Kheema Saaru, 6 Ragi Mudde',
+          dishGroup: 'Mutton Kheema Saaru',
+          area: 'Jayanagar, Bengaluru',
+          payment: 'Paid via UPI',
+          amount: 2368
+        },
+        {
+          id: 'ORD-1045',
+          timestamp: '03/12/2026, 4:55 PM',
+          name: 'Prashanth Rao',
+          phone: '+91 95350 19823',
+          items: '2 KG Chicken Biryani, Payasa (2 Liters)',
+          dishGroup: 'Chicken Biryani',
+          area: 'Kengeri, Bengaluru',
+          payment: 'Paid via UPI',
+          amount: 2392
+        }
+      ],
+      expenses: [
+        {
+          id: 'EXP-201',
+          timestamp: '03/12/2026, 9:30 AM',
+          category: 'Fresh Mutton & Chicken (Mandi)',
+          note: 'Morning Naati Mutton & Broiler/Country Chicken batch',
+          amount: 4600
+        },
+        {
+          id: 'EXP-202',
+          timestamp: '03/12/2026, 11:15 AM',
+          category: 'Packaging & Containers',
+          note: 'Leak-proof biryani tubs, foil & delivery bags',
+          amount: 680
+        }
+      ]
+    };
+
+    // =========================================================================
+    // 3. CURRENCY & MATH HELPERS
+    // =========================================================================
+    function formatINR(num) {
+      const rounded = Math.round(Number(num) || 0);
+      const sign = rounded < 0 ? '-' : '';
+      return sign + '₹' + Math.abs(rounded).toLocaleString('en-IN');
+    }
+
+    function computeFinancials() {
+      // Gross revenue from all recorded orders
+      const grossRevenue = state.orders.reduce((sum, o) => sum + Number(o.amount || 0), 0);
+      const paidOrders = state.orders.filter(o => o.payment === 'Paid via UPI');
+      const paidRevenue = paidOrders.reduce((sum, o) => sum + Number(o.amount || 0), 0);
+
+      // Direct expenses logged by owner
+      const directExpenses = state.expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+
+      // Ratio-based COGS + Ops blended with direct expenses
+      const ratioCogs = grossRevenue * state.cogsRatio;
+      const ratioOps = grossRevenue * state.opsRatio;
+
+      // Total cost combines percentage model & recorded kitchen outflow
+      const totalCogs = Math.round(ratioCogs + directExpenses * 0.7);
+      const totalOpsExpense = Math.round(ratioOps + directExpenses * 0.3);
+      const totalCost = totalCogs + totalOpsExpense;
+      const netProfit = grossRevenue - totalCost;
+      const marginPct = grossRevenue > 0 ? ((netProfit / grossRevenue) * 100) : 0;
+
+      return {
+        grossRevenue,
+        paidRevenue,
+        paidCount: paidOrders.length,
+        totalCount: state.orders.length,
+        directExpenses,
+        totalCogs,
+        totalOpsExpense,
+        totalCost,
+        netProfit,
+        marginPct
+      };
+    }
+
+    // =========================================================================
+    // 4. TOAST NOTIFICATION BANNER
+    // =========================================================================
+    function showPaymentToast(title, subtitle, amountText) {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = 'toast-enter pointer-events-auto rounded-2xl bg-surfaceElev/95 border border-emerald-400/50 p-4 shadow-glowEmerald flex items-center justify-between gap-3';
+      toast.innerHTML = `
+        <div class="flex items-center gap-3">
+          <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-xl">
+            🔔
+          </div>
+          <div>
+            <div class="text-xs font-bold uppercase tracking-wider text-emerald-300">${title}</div>
+            <div class="text-sm font-semibold text-white">${subtitle}</div>
+          </div>
+        </div>
+        <div class="font-mono text-sm font-extrabold text-amber-300 whitespace-nowrap">${amountText}</div>
+      `;
+
+      container.prepend(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-10px)';
+        toast.style.transition = 'all 0.25s ease';
+        setTimeout(() => toast.remove(), 260);
+      }, 4200);
+    }
+
+    // =========================================================================
+    // 5. CHARTS INITIALIZATION & UPDATES (CHART.JS)
+    // =========================================================================
+    let pnlChartInstance = null;
+    let dishChartInstance = null;
+
+    function initCharts() {
+      const pnlCtx = document.getElementById('pnlTrendChart').getContext('2d');
+      pnlChartInstance = new Chart(pnlCtx, {
+        type: 'bar',
+        data: {
+          labels: [],
+          datasets: [
+            {
+              label: 'Order Revenue (₹)',
+              data: [],
+              backgroundColor: 'rgba(16, 185, 129, 0.78)',
+              borderColor: '#10B981',
+              borderWidth: 1,
+              borderRadius: 8
+            },
+            {
+              label: 'Est. Cost (₹)',
+              data: [],
+              backgroundColor: 'rgba(245, 158, 11, 0.72)',
+              borderColor: '#F59E0B',
+              borderWidth: 1,
+              borderRadius: 8
+            },
+            {
+              label: 'Net Profit (₹)',
+              data: [],
+              type: 'line',
+              borderColor: '#38BDF8',
+              backgroundColor: '#38BDF8',
+              borderWidth: 2.5,
+              tension: 0.35,
+              pointRadius: 4
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              labels: { color: '#D1D5DB', font: { family: 'Inter', size: 11 } }
+            }
+          },
+          scales: {
+            x: {
+              ticks: { color: '#9CA3AF', font: { size: 11 } },
+              grid: { color: 'rgba(255,255,255,0.05)' }
+            },
+            y: {
+              ticks: {
+                color: '#9CA3AF',
+                font: { family: 'JetBrains Mono', size: 11 },
+                callback: (val) => '₹' + val
+              },
+              grid: { color: 'rgba(255,255,255,0.06)' }
+            }
+          }
+        }
+      });
+
+      const dishCtx = document.getElementById('dishChart').getContext('2d');
+      dishChartInstance = new Chart(dishCtx, {
+        type: 'doughnut',
+        data: {
+          labels: [],
+          datasets: [{
+            data: [],
+            backgroundColor: [
+              '#10B981',
+              '#F59E0B',
+              '#38BDF8',
+              '#A855F7',
+              '#F43F5E',
+              '#14B8A6'
+            ],
+            borderColor: '#151F1C',
+            borderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '62%',
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: { color: '#D1D5DB', font: { family: 'Inter', size: 11 }, boxWidth: 12 }
+            }
+          }
+        }
+      });
+    }
+
+    function updateCharts() {
+      if (!pnlChartInstance || !dishChartInstance) return;
+
+      // Show latest up to 7 orders for trend clarity
+      const recentOrders = state.orders.slice(-7);
+      pnlChartInstance.data.labels = recentOrders.map(o => `${o.id} (${o.name.split(' ')[0]})`);
+      pnlChartInstance.data.datasets[0].data = recentOrders.map(o => o.amount);
+      pnlChartInstance.data.datasets[1].data = recentOrders.map(o =>
+        Math.round(o.amount * (state.cogsRatio + state.opsRatio))
+      );
+      pnlChartInstance.data.datasets[2].data = recentOrders.map(o =>
+        Math.round(o.amount * (1 - state.cogsRatio - state.opsRatio))
+      );
+      pnlChartInstance.update();
+
+      // Aggregate revenue by dishGroup
+      const dishTotals = {};
+      for (const order of state.orders) {
+        const key = order.dishGroup || 'Specialties';
+        dishTotals[key] = (dishTotals[key] || 0) + Number(order.amount || 0);
+      }
+
+      dishChartInstance.data.labels = Object.keys(dishTotals);
+      dishChartInstance.data.datasets[0].data = Object.values(dishTotals);
+      dishChartInstance.update();
+    }
+
+    // =========================================================================
+    // 6. UI RENDERING FUNCTIONS
+    // =========================================================================
+    function renderAll() {
+      const fin = computeFinancials();
+
+      // KPI Cards
+      document.getElementById('kpiGrossRevenue').textContent = formatINR(fin.grossRevenue);
+      document.getElementById('kpiPaidRatio').textContent =
+        `${fin.paidCount}/${fin.totalCount} UPI Paid (${formatINR(fin.paidRevenue)})`;
+
+      document.getElementById('kpiCogs').textContent = formatINR(fin.totalCogs);
+      document.getElementById('kpiCogsPct').textContent = `${Math.round(state.cogsRatio * 100)}% Base`;
+
+      document.getElementById('kpiOpsExpense').textContent = formatINR(fin.totalOpsExpense);
+      document.getElementById('kpiOpsPct').textContent = `${Math.round(state.opsRatio * 100)}% Base`;
+
+      const netEl = document.getElementById('kpiNetProfit');
+      const netLabelEl = document.getElementById('netProfitLabel');
+      const netBadgeEl = document.getElementById('netProfitBadge');
+      const netCardEl = document.getElementById('netProfitCard');
+      const breakEvenEl = document.getElementById('kpiBreakEvenStatus');
+
+      netEl.textContent = formatINR(fin.netProfit);
+
+      if (fin.netProfit >= 0) {
+        netLabelEl.textContent = 'Net Profit';
+        netEl.className = 'mt-2.5 font-mono text-2xl sm:text-3xl font-extrabold text-emerald-400';
+        netCardEl.className = 'glass-panel rounded-2xl p-5 shadow-card border-l-4 border-l-emerald-500';
+        netBadgeEl.className = 'rounded-full bg-emerald-500/20 border border-emerald-400/30 px-2.5 py-0.5 font-mono text-xs font-bold text-emerald-300';
+        netBadgeEl.textContent = `+${fin.marginPct.toFixed(1)}% Margin`;
+        breakEvenEl.textContent = 'Healthy Kitchen Surplus';
+        breakEvenEl.className = 'font-semibold text-emerald-300';
+      } else {
+        netLabelEl.textContent = 'Net Loss Alert';
+        netEl.className = 'mt-2.5 font-mono text-2xl sm:text-3xl font-extrabold text-rose-400';
+        netCardEl.className = 'glass-panel rounded-2xl p-5 shadow-card border-l-4 border-l-rose-500';
+        netBadgeEl.className = 'rounded-full bg-rose-500/20 border border-rose-400/30 px-2.5 py-0.5 font-mono text-xs font-bold text-rose-300';
+        netBadgeEl.textContent = `${fin.marginPct.toFixed(1)}% Deficit`;
+        breakEvenEl.textContent = 'Costs Exceed Revenue';
+        breakEvenEl.className = 'font-semibold text-rose-400';
+      }
+
+      // Simulator & P&L Statement
+      document.getElementById('cogsSliderVal').textContent = `${Math.round(state.cogsRatio * 100)}%`;
+      document.getElementById('opsSliderVal').textContent = `${Math.round(state.opsRatio * 100)}%`;
+      document.getElementById('stmtGross').textContent = formatINR(fin.grossRevenue);
+      document.getElementById('stmtCogs').textContent = `-${formatINR(fin.totalCogs)}`;
+      document.getElementById('stmtOps').textContent = `-${formatINR(fin.totalOpsExpense)}`;
+      document.getElementById('stmtNet').textContent = formatINR(fin.netProfit);
+      document.getElementById('stmtNet').className =
+        `font-mono text-base ${fin.netProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+      // Badge count
+      document.getElementById('orderCountBadge').textContent = state.orders.length;
+
+      // Latest order strip
+      const latest = state.orders[state.orders.length - 1];
+      if (latest) {
+        document.getElementById('lastPaymentText').textContent =
+          `${formatINR(latest.amount)} (${latest.payment}) • ${latest.name}`;
+      }
+
+      renderOrdersTable();
+      renderExpensesTable();
+      updateCharts();
+    }
+
+    function renderOrdersTable() {
+      const tbody = document.getElementById('ordersTableBody');
+      const query = (document.getElementById('orderSearchInput').value || '').toLowerCase().trim();
+      const modeFilter = document.getElementById('paymentFilterSelect').value;
+
+      const filtered = state.orders.filter(order => {
+        const matchesMode = modeFilter === 'ALL' || order.payment === modeFilter;
+        const hay = `${order.id} ${order.name} ${order.phone} ${order.items} ${order.area}`.toLowerCase();
+        const matchesQuery = !query || hay.includes(query);
+        return matchesMode && matchesQuery;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="9" class="py-8 text-center text-gray-400">No matching orders found.</td>
+          </tr>
+        `;
+        return;
+      }
+
+      // Render newest orders first
+      tbody.innerHTML = [...filtered].reverse().map(order => {
+        const estCost = Math.round(order.amount * (state.cogsRatio + state.opsRatio));
+        const orderProfit = order.amount - estCost;
+        const isPaid = order.payment === 'Paid via UPI';
+        const isHighlighted = state.lastHighlightId === order.id;
+
+        const badgeClass = isPaid
+          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+          : 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+
+        return `
+          <tr class="${isHighlighted ? 'payment-pulse bg-emerald-500/10' : 'hover:bg-white/[0.03]'}">
+            <td class="py-3 px-3.5 whitespace-nowrap">
+              <div class="font-mono font-bold text-white">${order.id}</div>
+              <div class="text-[11px] text-gray-400">${order.timestamp}</div>
+            </td>
+            <td class="py-3 px-3.5">
+              <div class="font-semibold text-white">${escapeHtml(order.name)}</div>
+              <div class="font-mono text-xs text-gray-400">${escapeHtml(order.phone)}</div>
+            </td>
+            <td class="py-3 px-3.5 max-w-xs">
+              <div class="text-gray-200 leading-snug">${escapeHtml(order.items)}</div>
+            </td>
+            <td class="py-3 px-3.5 whitespace-nowrap text-gray-300">${escapeHtml(order.area)}</td>
+            <td class="py-3 px-3.5 whitespace-nowrap">
+              <span class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badgeClass}">
+                ${isPaid ? '✅ Paid via UPI' : '💵 COD'}
+              </span>
+            </td>
+            <td class="py-3 px-3.5 whitespace-nowrap text-right font-mono font-bold text-white">
+              ${formatINR(order.amount)}
+            </td>
+            <td class="py-3 px-3.5 whitespace-nowrap text-right font-mono text-amber-300">
+              ${formatINR(estCost)}
+            </td>
+            <td class="py-3 px-3.5 whitespace-nowrap text-right font-mono font-bold ${orderProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}">
+              ${formatINR(orderProfit)}
+            </td>
+            <td class="py-3 px-3.5 whitespace-nowrap text-center">
+              ${!isPaid
+                ? `<button type="button" onclick="markOrderPaid('${order.id}')" class="rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 px-2.5 py-1 text-xs font-semibold text-emerald-300 transition cursor-pointer">
+                     🔔 Mark Paid
+                   </button>`
+                : `<span class="text-xs text-gray-500">Settled</span>`
+              }
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderExpensesTable() {
+      const tbody = document.getElementById('expensesTableBody');
+      const totalOutflow = state.expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+      document.getElementById('totalDirectExpensesBadge').textContent =
+        `Total Outflow: ${formatINR(totalOutflow)}`;
+
+      if (state.expenses.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="5" class="py-8 text-center text-gray-400">No direct expenses logged yet.</td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = [...state.expenses].reverse().map(exp => `
+        <tr class="hover:bg-white/[0.03]">
+          <td class="py-3 px-3.5 whitespace-nowrap text-xs text-gray-400">${exp.timestamp}</td>
+          <td class="py-3 px-3.5 whitespace-nowrap font-semibold text-amber-300">${escapeHtml(exp.category)}</td>
+          <td class="py-3 px-3.5 text-gray-200">${escapeHtml(exp.note)}</td>
+          <td class="py-3 px-3.5 whitespace-nowrap text-right font-mono font-bold text-rose-400">
+            -${formatINR(exp.amount)}
+          </td>
+          <td class="py-3 px-3.5 whitespace-nowrap text-center">
+            <button
+              type="button"
+              onclick="deleteExpense('${exp.id}')"
+              class="rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 px-2.5 py-1 text-xs font-semibold text-rose-300 transition cursor-pointer"
+            >
+              Delete
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // =========================================================================
+    // 7. INTERACTIVE ACTIONS & EVENT HANDLERS
+    // =========================================================================
+    function markOrderPaid(orderId) {
+      const target = state.orders.find(o => o.id === orderId);
+      if (!target) return;
+      target.payment = 'Paid via UPI';
+      state.lastHighlightId = target.id;
+      chimeEngine.playPaymentChime();
+      showPaymentToast(
+        'UPI Payment Confirmed',
+        `${target.name} • ${target.area}`,
+        formatINR(target.amount)
+      );
+      renderAll();
+    }
+
+    function deleteExpense(expenseId) {
+      state.expenses = state.expenses.filter(e => e.id !== expenseId);
+      renderAll();
+    }
+
+    function triggerSimulatedOrder() {
+      const sampleCustomers = [
+        { name: 'Rohan Kulkarni', phone: '+91 98440 55102', items: '1 KG Mutton Biryani, 500g Chicken Ghee Roast', dishGroup: 'Mutton Biryani', area: 'Vijayanagar, Bengaluru', amount: 2500 },
+        { name: 'Meghana Nair', phone: '+91 99801 66234', items: '2 KG Chicken Kebab (boneless), 1 KG Ghee Rice', dishGroup: 'Chicken Kebab', area: 'JP Nagar, Bengaluru', amount: 2700 },
+        { name: 'Vikram Hegde', phone: '+91 97319 88411', items: '1 KG Mutton Kheema Saaru, 8 Ragi Mudde', dishGroup: 'Mutton Kheema Saaru', area: 'Nagarbavi, Bengaluru', amount: 2424 },
+        { name: 'Shruti Rao', phone: '+91 98862 30198', items: '1 KG Chicken Biryani, Payasa (2 Liters)', dishGroup: 'Chicken Biryani', area: 'Jayanagar, Bengaluru', amount: 1592 }
+      ];
+
+      const pick = sampleCustomers[Math.floor(Math.random() * sampleCustomers.length)];
+      const newId = 'ORD-' + Math.floor(1046 + Math.random() * 890);
+      const nowStr = new Date().toLocaleString('en-IN', {
+        day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit'
+      });
+
+      const newOrder = {
+        id: newId,
+        timestamp: nowStr,
+        name: pick.name,
+        phone: pick.phone,
+        items: pick.items,
+        dishGroup: pick.dishGroup,
+        area: pick.area,
+        payment: 'Paid via UPI',
+        amount: pick.amount
+      };
+
+      state.orders.push(newOrder);
+      state.lastHighlightId = newId;
+
+      chimeEngine.playPaymentChime();
+      showPaymentToast(
+        'New Live UPI Payment!',
+        `${newOrder.name} • ${newOrder.area}`,
+        formatINR(newOrder.amount)
+      );
+      renderAll();
+    }
+
+    function exportOrdersToCsv() {
+      const headers = ['Order ID', 'Timestamp', 'Customer Name', 'Phone', 'Items', 'Delivery Area', 'Payment Mode', 'Amount (INR)', 'Est. Cost (INR)', 'Net Profit (INR)'];
+      const rows = state.orders.map(o => {
+        const estCost = Math.round(o.amount * (state.cogsRatio + state.opsRatio));
+        const net = o.amount - estCost;
+        return [
+          o.id,
+          `"${o.timestamp}"`,
+          `"${o.name}"`,
+          `"${o.phone}"`,
+          `"${o.items}"`,
+          `"${o.area}"`,
+          `"${o.payment}"`,
+          o.amount,
+          estCost,
+          net
+        ].join(',');
+      });
+
+      const csvContent = [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', 'Sahanas_Kitchen_PnL_Ledger.csv');
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }
+
+    // Bind events on DOM ready
+    document.addEventListener('DOMContentLoaded', () => {
+      initCharts();
+      renderAll();
+
+      // Sound toggle
+      const soundToggle = document.getElementById('soundToggle');
+      const soundIcon = document.getElementById('soundIcon');
+      soundToggle.addEventListener('change', () => {
+        chimeEngine.enabled = soundToggle.checked;
+        soundIcon.textContent = soundToggle.checked ? '🔔' : '🔕';
+        if (soundToggle.checked) {
+          chimeEngine.playPaymentChime();
+        }
+      });
+
+      // Test alert button
+      document.getElementById('testAlertBtn').addEventListener('click', () => {
+        chimeEngine.playPaymentChime();
+        showPaymentToast(
+          'Payment Alert Test',
+          'Chime & dashboard audio active • Sahana’s Kitchen',
+          '₹2,000'
+        );
+      });
+
+      // Simulate order button
+      document.getElementById('simulateOrderBtn').addEventListener('click', triggerSimulatedOrder);
+
+      // Sliders
+      document.getElementById('cogsSlider').addEventListener('input', (e) => {
+        state.cogsRatio = Number(e.target.value) / 100;
+        renderAll();
+      });
+
+      document.getElementById('opsSlider').addEventListener('input', (e) => {
+        state.opsRatio = Number(e.target.value) / 100;
+        renderAll();
+      });
+
+      document.getElementById('resetRatiosBtn').addEventListener('click', () => {
+        state.cogsRatio = 0.52;
+        state.opsRatio = 0.10;
+        document.getElementById('cogsSlider').value = 52;
+        document.getElementById('opsSlider').value = 10;
+        renderAll();
+      });
+
+      // Tabs
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tabKey = btn.getAttribute('data-tab');
+          state.activeTab = tabKey;
+
+          document.querySelectorAll('.tab-btn').forEach(b => {
+            if (b === btn) {
+              b.className = 'tab-btn rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold bg-emerald-500 text-obsidian shadow transition cursor-pointer';
+            } else {
+              b.className = 'tab-btn rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold text-gray-300 hover:text-white hover:bg-white/5 transition cursor-pointer';
+            }
+          });
+
+          document.querySelectorAll('.tab-content').forEach(sec => {
+            sec.classList.toggle('hidden', sec.id !== `tab-${tabKey}`);
+          });
+        });
+      });
+
+      // Quick Order Form
+      document.getElementById('quickOrderForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('orderCustomerName').value.trim();
+        const phone = document.getElementById('orderCustomerPhone').value.trim();
+        const [items, amtStr, dishGroup] = document.getElementById('orderDishSelect').value.split('|');
+        const area = document.getElementById('orderAreaSelect').value;
+        const payment = document.getElementById('orderPaymentStatus').value;
+        const amount = Number(amtStr) || 1000;
+
+        const newId = 'ORD-' + Math.floor(1046 + Math.random() * 890);
+        const nowStr = new Date().toLocaleString('en-IN', {
+          day: '2-digit', month: '2-digit', year: 'numeric',
+          hour: '2-digit', minute: '2-digit'
+        });
+
+        state.orders.push({
+          id: newId,
+          timestamp: nowStr,
+          name: name || 'Walk-In Customer',
+          phone: phone || '+91 99805 61818',
+          items,
+          dishGroup,
+          area,
+          payment,
+          amount
+        });
+
+        state.lastHighlightId = newId;
+        document.getElementById('orderCustomerName').value = '';
+
+        if (payment === 'Paid via UPI') {
+          chimeEngine.playPaymentChime();
+          showPaymentToast('UPI Payment Received!', `${name} • ${area}`, formatINR(amount));
+        } else {
+          showPaymentToast('COD Order Logged', `${name} • ${area}`, formatINR(amount));
+        }
+
+        renderAll();
+      });
+
+      // Expense Form
+      document.getElementById('expenseForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const category = document.getElementById('expenseCategory').value;
+        const note = document.getElementById('expenseNote').value.trim();
+        const amount = Number(document.getElementById('expenseAmount').value);
+
+        if (!note || !amount || amount <= 0) return;
+
+        const nowStr = new Date().toLocaleString('en-IN', {
+          day: '2-digit', month: '2-digit', year: 'numeric',
+          hour: '2-digit', minute: '2-digit'
+        });
+
+        state.expenses.push({
+          id: 'EXP-' + Math.floor(203 + Math.random() * 700),
+          timestamp: nowStr,
+          category,
+          note,
+          amount
+        });
+
+        document.getElementById('expenseNote').value = '';
+        document.getElementById('expenseAmount').value = '';
+        renderAll();
+      });
+
+      // Filters & CSV export
+      document.getElementById('orderSearchInput').addEventListener('input', renderOrdersTable);
+      document.getElementById('paymentFilterSelect').addEventListener('change', renderOrdersTable);
+      document.getElementById('exportCsvBtn').addEventListener('click', exportOrdersToCsv);
+    });
+  </script>
+</body>
+</html>
